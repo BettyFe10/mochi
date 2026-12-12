@@ -75,6 +75,7 @@
 .fonts button small{font-size:13px;color:var(--ink2);font-family:var(--fb)}
 .fonts button.on{border-color:var(--pink-d);background:var(--pink-l)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{touch-action:manipulation}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--fb);font-size:16px}
 body{min-height:100dvh;overscroll-behavior-y:none}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -1611,6 +1612,7 @@ body.trascinando,body.trascinando *{cursor:grabbing!important}
 @media (max-width:400px){.seg button{font-size:12.5px;padding-left:1px;padding-right:1px}}
 input.input[type=date],input.input[type=time],input.input[type=datetime-local]{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;-webkit-min-logical-width:0;text-align:left}
 input.input[type=date]::-webkit-date-and-time-value,input.input[type=time]::-webkit-date-and-time-value,input.input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
+#rDalle,#rAlle{min-height:42px;padding:8px 10px;font-size:16px;border-radius:12px}
 .sheet{overflow-x:hidden}
 .sheet>*:not(.sheet-bar):not(.actions){max-width:100%}
 .sheet .row{min-width:0}
