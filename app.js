@@ -2185,6 +2185,7 @@ function maybeShowInstallHint() {
 const NOVITA = {
   titolo: "Novità in Mochi!",
   punti: [
+    ["due-volte", "💊", "<b>Due volte al giorno</b>: nei promemoria ricorrenti puoi scegliere due orari precisi, per esempio una medicina alle 8 e alle 20.", "ricorrenti"],
     // "pet2" senza modulo: la vedono tutti (la vecchia "pet" era legata al modulo spento, quindi segnata come vista senza mostrarla)
     ["barra37", "📱", "<b>Più semplice</b>: sul telefono la barra in basso ha il tasto <b>Menu</b>, dove trovi anche gli Appunti e tutto il resto. In Oggi le cose da fare passano subito sopra serie, umore e pancino."],
     ["pet2", "🐾", "<b>Il tuo pet</b>: la scheda del tuo animale, la routine di ogni giorno, i pesi e le scadenze di vaccini e visite con il promemoria. Hai più animali? Scrivi i loro nomi nella scheda e dividi scadenze e spese per ognuno. Si accende da Impostazioni → Cosa vuoi usare."],
@@ -2721,19 +2722,26 @@ const PRESET_RIC = [
   { emoji: "🧘", titolo: "Sgranchisciti un attimo", ogni_minuti: 60, dalle: "09:00", alle: "18:00", giorni: [1, 2, 3, 4, 5] },
   { emoji: "👀", titolo: "Riposa gli occhi dallo schermo", ogni_minuti: 60, dalle: "09:00", alle: "19:00", giorni: [1, 2, 3, 4, 5] },
   { emoji: "🚶", titolo: "Fai due passi", ogni_minuti: 180, dalle: "10:00", alle: "19:00", giorni: [1, 2, 3, 4, 5, 6, 7] },
+  { emoji: "💊", titolo: "Prendi la medicina", ogni_minuti: 720, dalle: "08:00", alle: "20:00", giorni: [1, 2, 3, 4, 5, 6, 7] },
   { emoji: "🌿", titolo: "Annaffia le piante", ogni_minuti: 1440, dalle: "19:00", alle: "23:59", giorni: [1, 4] }
 ];
 let ricorrenti = [], ricDraft = null, ricEmojiAperti = false;
-const descrOgni = (r) => r.ogni_minuti >= 1440 ? `Ogni giorno alle ${r.dalle}` : `${(OGNI_OPZ.find((o) => o[0] === r.ogni_minuti) || [0, `Ogni ${r.ogni_minuti} min`])[1]}, ${r.dalle}-${r.alle}`;
+// "Due volte al giorno": nel database è un intervallo che parte dal primo orario e finisce esattamente al secondo
+// (ogni_minuti = alle - dalle), così il server lo manda solo a quei due orari. Nessuna colonna nuova.
+const minDi = (h) => +h.slice(0, 2) * 60 + +h.slice(3, 5);
+const eDueVolte = (ogni, dalle, alle) => ogni >= 30 && ogni < 1440 && minDi(alle) - minDi(dalle) === ogni;
+const descrOgni = (r) => r.due ? `Due volte al giorno, alle ${r.dalle} e alle ${r.alle}` : r.ogni_minuti >= 1440 ? `Ogni giorno alle ${r.dalle}` : `${(OGNI_OPZ.find((o) => o[0] === r.ogni_minuti) || [0, `Ogni ${r.ogni_minuti} min`])[1]}, ${r.dalle}-${r.alle}`;
 const descrGiorni = (g) => g.length === 7 ? "tutti i giorni" : g.join() === "1,2,3,4,5" ? "dal lunedì al venerdì" : g.join() === "6,7" ? "nel weekend" : g.map((d) => ["lun", "mar", "mer", "gio", "ven", "sab", "dom"][d - 1]).join(", ");
 function cleanRic(r) {
+  const dalle = RE_HHMM.test(str(r.dalle).slice(0, 5)) ? str(r.dalle).slice(0, 5) : "09:00";
+  const alle = RE_HHMM.test(str(r.alle).slice(0, 5)) ? str(r.alle).slice(0, 5) : "21:00";
+  const due = eDueVolte(+r.ogni_minuti, dalle, alle);
   return {
     id: typeof r.id === "string" && RE_ID.test(r.id) ? r.id : null,
     titolo: str(r.titolo).slice(0, 80) || "Promemoria",
     emoji: EMOJI_RIC.includes(r.emoji) ? r.emoji : "💧",
-    ogni_minuti: OGNI_OPZ.some((o) => o[0] === +r.ogni_minuti) ? +r.ogni_minuti : 120,
-    dalle: RE_HHMM.test(str(r.dalle).slice(0, 5)) ? str(r.dalle).slice(0, 5) : "09:00",
-    alle: RE_HHMM.test(str(r.alle).slice(0, 5)) ? str(r.alle).slice(0, 5) : "21:00",
+    ogni_minuti: due || OGNI_OPZ.some((o) => o[0] === +r.ogni_minuti) ? +r.ogni_minuti : 120,
+    due, dalle, alle,
     giorni: Array.isArray(r.giorni) ? [...new Set(r.giorni.map(Number).filter((d) => d >= 1 && d <= 7))].sort() : [1, 2, 3, 4, 5, 6, 7],
     attiva: r.attiva !== false,
     prossimo_invio: isIso(r.prossimo_invio) ? r.prossimo_invio : null
@@ -2780,15 +2788,18 @@ function drawRicorrente() {
   openSheet(`<h2><span class="mbox">${mascot()}</span>${d.id ? "Modifica promemoria" : "Nuovo promemoria"}</h2>
     <div class="field"><label>Cosa ti ricordo</label><input class="input big" id="rTitolo" aria-label="Titolo" maxlength="80" placeholder="Bevi un bicchiere d'acqua" value="${esc(d.titolo)}" autocomplete="off"></div>
     <div class="field"><label>Simbolo</label><div class="emojis">${simboli.map((e) => `<button class="${d.emoji === e ? "on" : ""}" data-act="ric-emoji" data-v="${e}">${e}</button>`).join("")}</div>${tutti ? "" : `<div class="more-row"><button class="more" data-act="ric-altri">+ Altri simboli</button></div>`}</div>
-    <div class="field"><label>Quanto spesso</label><select class="input" id="rOgni" aria-label="Ogni quanto">${OGNI_OPZ.map(([v, l]) => `<option value="${v}" ${d.ogni_minuti === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="field"><label>Quanto spesso</label><select class="input" id="rOgni" aria-label="Ogni quanto">${OGNI_OPZ.map(([v, l]) => `${v === 1440 ? `<option value="due" ${d.due ? "selected" : ""}>Due volte al giorno</option>` : ""}<option value="${v}" ${!d.due && d.ogni_minuti === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="row">
-      <div class="field"><label>${giorno ? "Alle" : "Dalle"}</label><input class="input" type="time" id="rDalle" aria-label="Dalle" value="${d.dalle}"></div>
-      ${giorno ? "" : `<div class="field"><label>Alle</label><input class="input" type="time" id="rAlle" aria-label="Alle" value="${d.alle}"></div>`}
+      <div class="field"><label>${d.due ? "La prima volta" : giorno ? "Alle" : "Dalle"}</label><input class="input" type="time" id="rDalle" aria-label="Dalle" value="${d.dalle}"></div>
+      ${giorno ? "" : `<div class="field"><label>${d.due ? "La seconda volta" : "Alle"}</label><input class="input" type="time" id="rAlle" aria-label="${d.due ? "Seconda volta" : "Alle"}" value="${d.alle}"></div>`}
     </div>
     <div class="field"><label>Giorni</label><div class="giorni">${GG.map((g, i) => `<button class="${d.giorni.includes(i + 1) ? "on" : ""}" data-act="ric-giorno" data-v="${i + 1}">${g}</button>`).join("")}</div></div>
     <div class="actions"><button class="btn" data-act="ric-indietro">Indietro</button><button class="btn primary" data-act="ric-salva">Salva</button></div>`);
   $("#rTitolo").addEventListener("input", (e) => { ricDraft.titolo = e.target.value; });
-  $("#rOgni").addEventListener("change", (e) => { ricDraft.ogni_minuti = +e.target.value; if (ricDraft.ogni_minuti >= 1440) ricDraft.alle = "23:59"; else if (ricDraft.alle === "23:59") ricDraft.alle = "21:00"; drawRicorrente(); });
+  $("#rOgni").addEventListener("change", (e) => {
+    ricDraft.due = e.target.value === "due";
+    if (ricDraft.due) { if (ricDraft.alle === "23:59") ricDraft.alle = "20:00"; ricDraft.ogni_minuti = Math.max(30, minDi(ricDraft.alle) - minDi(ricDraft.dalle)); drawRicorrente(); return; }
+    ricDraft.ogni_minuti = +e.target.value; if (ricDraft.ogni_minuti >= 1440) ricDraft.alle = "23:59"; else if (ricDraft.alle === "23:59") ricDraft.alle = "21:00"; drawRicorrente(); });
   $("#rDalle").addEventListener("input", (e) => { ricDraft.dalle = e.target.value; });
   $("#rAlle")?.addEventListener("input", (e) => { ricDraft.alle = e.target.value; });
 }
@@ -2796,7 +2807,12 @@ async function salvaRicorrente(btn) {
   const d = ricDraft; d.titolo = d.titolo.trim();
   if (!d.titolo) { toast("Scrivi cosa devo ricordarti 🌸"); return; }
   if (!RE_HHMM.test(d.dalle) || !RE_HHMM.test(d.alle)) { toast("Controlla gli orari"); return; }
-  if (d.ogni_minuti >= 1440) d.alle = "23:59";
+  if (d.due) {
+    // L'ordine non conta: 20:00 e 08:00 diventano 08:00 e 20:00
+    if (d.dalle > d.alle) [d.dalle, d.alle] = [d.alle, d.dalle];
+    if (minDi(d.alle) - minDi(d.dalle) < 30) { toast("Tra le due volte servono almeno 30 minuti"); return; }
+    d.ogni_minuti = minDi(d.alle) - minDi(d.dalle);
+  } else if (d.ogni_minuti >= 1440) d.alle = "23:59";
   if (d.dalle >= d.alle) { toast("L'orario di fine deve venire dopo quello di inizio"); return; }
   if (!d.giorni.length) { toast("Scegli almeno un giorno"); return; }
   btn.disabled = true;

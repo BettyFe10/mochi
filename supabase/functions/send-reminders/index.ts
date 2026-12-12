@@ -149,11 +149,11 @@ Deno.serve(async (req) => {
   }
 
   for (const r of ricorrenti) {
-    const ogni = r.ogni_minuti >= 1440 ? "ogni giorno" : r.ogni_minuti % 60 === 0 ? `ogni ${r.ogni_minuti / 60 === 1 ? "ora" : `${r.ogni_minuti / 60} ore`}` : `ogni ${r.ogni_minuti} minuti`;
+    // Niente frequenza nel testo: con "due volte al giorno" (es. una medicina alle 8 e alle 14) direbbe "ogni 6 ore", che è sbagliato
     await invia([r.user_id], JSON.stringify({
       id: `ric-${r.id}`,   // stessa etichetta: la nuova sostituisce la vecchia invece di accumularsi
       title: `${r.emoji} ${r.titolo}`.slice(0, 90),
-      body: `Promemoria ricorrente, ${ogni} 🌸`,
+      body: "Promemoria ricorrente 🌸",
     }));
   }
 
