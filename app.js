@@ -5651,8 +5651,17 @@ document.addEventListener("click", (e) => {
   e3dLato = -e3dLato; sc.classList.toggle("e3d-inv", e3dLato < 0);
   effetto3d(sc, "e3d-tilt", 900);
 });
+// Tocco sulla mascotte in alto: ogni tanto (non più di una ogni 3 secondi) dice una frase. Mai sopra un "Annulla", mai nel modo semplice
+let fraseTocT = 0;
+function fraseTocco() {
+  if (semOn() || toastUndo) return;
+  const ora = Date.now(); if (ora - fraseTocT < 3000) return; fraseTocT = ora;
+  const F = [`${MN()} è qui con te 💗`, "Un passo alla volta, va benissimo così.", "Hai fatto abbastanza, ora puoi anche fermarti 🌸",
+    "Ti voglio bene!", "Un bicchiere d'acqua? 💧", gen("Stai facendo del tuo meglio, lo so.", "Sei brava, lo sai?", "Sei bravo, lo sai?"), "Respira: va tutto bene 🍵", "Che bello vederti!"];
+  toast(F[Math.floor(Math.random() * F.length)]);
+}
 function festaTocco(el) {
-  const f = festaOggi(); if (!f) { if (el && el.id === "topMascot") monetaTocco(); return; }
+  const f = festaOggi(); if (!f) { if (el && el.id === "topMascot") { monetaTocco(); fraseTocco(); } return; }
   const ora = Date.now();
   toccoFesta = { n: ora - toccoFesta.t < 1600 ? toccoFesta.n + 1 : 1, t: ora };
   if (toccoFesta.n < 5) return;

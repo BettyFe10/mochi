@@ -1,5 +1,5 @@
 // Service worker di Mochi: funzionamento offline + notifiche push
-const CACHE = "mochi-v82";
+const CACHE = "mochi-v83";
 const SHELL = [
   "./",
   "./index.html",
