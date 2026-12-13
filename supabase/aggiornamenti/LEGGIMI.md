@@ -38,3 +38,6 @@ Da lanciare con la versione "Mi manchi" (v68, prima di pubblicarla; vale anche p
 
 Da lanciare quando vuoi (correzione, non serve una versione nuova della app):
 - `21-eredita-voci.sql`: `elimina_il_mio_account()` ora passa a chi resta anche le voci che avevi lasciato in liste da cui eri gia' uscita/o (prima sparivano con il tuo account e chi restava le perdeva). Eredita il membro piu' anziano di ogni lista. Non controlla i tetti dell'erede (5000 voci, 20 MB): l'eliminazione non fallisce mai; l'erede, se sopra il tetto, non perde niente ma deve liberare spazio prima di aggiungere voci. Non cambia nessun dato. Si puo' rilanciare. In fondo c'e' la query di controllo (deve rispondere true, true).
+
+Da lanciare quando vuoi (sicurezza, non serve una versione nuova della app):
+- `22-voci-autore.sql`: il proprietario di una voce non si cambia piu' con una chiamata diretta all'API. Prima chi aveva creato una voce condivisa poteva passarla a un'altra persona della lista, aggirando i tetti di 5000 voci e 20 MB. Ora il passaggio e' permesso solo dentro `elimina_il_mio_account()` (che funziona come prima). La app non cambia mai il proprietario di una voce: nessun cambiamento visibile. Non cambia nessun dato. Si puo' rilanciare. In fondo c'e' la query di controllo (deve rispondere true, true, true).

@@ -289,6 +289,7 @@ const SupaStore = {
   async logout() { await this.dropPush(); await this.sb.auth.signOut(); this.user = null; },
   // Gli item vengono tenuti anche in cache locale: l'app si apre subito e funziona offline
   async list() {
+    proprietarioOk(this.user?.id);
     const cached = LS.get("mochi.cache", []);
     try {
       await this.flush();
@@ -309,8 +310,9 @@ const SupaStore = {
   },
   // solo l'errore "colonna mancante" (non le altre, es. il controllo items_sottotask_ok che rifiuta un dato sbagliato)
   manca(error) { const m = String(error?.message || ""); if (!this.noSub && /sottotask/i.test(m) && /schema cache|column .*does not exist|could not find/i.test(m)) { this.noSub = true; return true; } return false; },
-  queue(op) { const q = LS.get("mochi.outbox", []); q.push(op); LS.set("mochi.outbox", q); },
+  queue(op) { proprietarioOk(this.user?.id); const q = LS.get("mochi.outbox", []); q.push(op); LS.set("mochi.outbox", q); },
   async flush() {
+    if (!proprietarioOk(this.user?.id)) return; // la coda e' di un altro account: non si invia con questa sessione
     const q = LS.get("mochi.outbox", []); if (!q.length) return;
     const rest = []; let scartate = 0;
     for (const op of q) {
@@ -6998,7 +7000,7 @@ async function boot() {
 
   // Modalità online: se il dispositivo ha già una sessione salvata e una cache, mostra subito le cose (come startOnline)
   // mentre si verifica la sessione; se poi risulta assente o scaduta si torna all'accesso e si svuota quello che si era mostrato
-  const mostrata = sessioneSalvata() && LS.get("mochi.cache", null) !== null && !/type=recovery/.test(location.hash);
+  const mostrata = sessioneSalvata() && !cacheDiAltri() && LS.get("mochi.cache", null) !== null && !/type=recovery/.test(location.hash);
   if (mostrata) { attesaSessione(true); NOME = str(LS.get("mochi.nome", "")).slice(0, 40); mostraCache(); }
   let logged = false;
   try { logged = await store.init(); } catch (e) {
@@ -7006,7 +7008,7 @@ async function boot() {
     // senza rete la sessione non e' stata verificata: appena la rete torna (e nessuna finestra e' aperta) si riparte da capo
     window.addEventListener("online", () => { if (!store.user && !$("#app").classList.contains("hidden") && !$("#sheet").classList.contains("on")) location.reload(); }, { once: true });
     if (mostrata) { setSync(false); render(); return; }
-    if (LS.get("mochi.cache", null)) { showApp(); state.items = normalizeAll(LS.get("mochi.cache", [])); setSync(false); render(); return; }
+    if (!cacheDiAltri() && LS.get("mochi.cache", null)) { showApp(); state.items = normalizeAll(LS.get("mochi.cache", [])); setSync(false); render(); return; }
     setLoginMode("login"); $("#lErr").textContent = "Connessione assente. Riprova tra poco."; return;
   }
   attesaSessione(false);
@@ -7021,6 +7023,21 @@ function mostraCache() {
   state.items = normalizeAll(LS.get("mochi.cache", [])); state.giorni = new Set(giorniCache()); render();
 }
 // Chiave di sessione di Supabase nel dispositivo (sb-<progetto>-auth-token)
+// Le cose salvate sul dispositivo (voci, liste, coda da inviare, animali) hanno un proprietario (mochi.proprietario = id utente).
+// Chi entra con un altro account non le vede e non le invia: vengono scartate. Senza proprietario noto (dati scritti prima di questa regola)
+// si assegnano al primo account verificato che entra: non si cancella nulla. Lo stesso utente che rientra ritrova tutto, coda compresa.
+const CHIAVI_PROPRIETARIO = ["mochi.cache", "mochi.liste", "mochi.outbox", "mochi.animaliCache"];
+function proprietarioOk(uid) {
+  uid = str(uid); if (!uid) return true;
+  const p = LS.get("mochi.proprietario", null);
+  if (p === uid) return true;
+  if (!p || typeof p !== "string") { LS.set("mochi.proprietario", uid); return true; }
+  CHIAVI_PROPRIETARIO.forEach((k) => localStorage.removeItem(k)); LS.set("mochi.proprietario", uid);
+  return false;
+}
+// id utente nella sessione salvata da Supabase (prima di verificarla): serve a non mostrare per un attimo le cose di un altro
+function utenteSalvato() { try { const k = Object.keys(localStorage).find((x) => /^sb-.*-auth-token$/.test(x)); const u = k && JSON.parse(localStorage.getItem(k))?.user?.id; return typeof u === "string" ? u : ""; } catch { return ""; } }
+const cacheDiAltri = () => { const p = LS.get("mochi.proprietario", null), u = utenteSalvato(); return !!(p && typeof p === "string" && u && p !== u); };
 const sessioneSalvata = () => { try { return Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k)); } catch { return false; } };
 // Finché non so se la sessione vale, la schermata si vede ma non si tocca (il database non è ancora collegato)
 let inAttesaSessione = false;
@@ -7039,6 +7056,7 @@ function svuotaMostrata() {
   NOME = ""; $("#view").innerHTML = ""; $("#hello").textContent = "Ciao!";
 }
 async function startOnline() {
+  proprietarioOk(store.user?.id);
   mostraCache();
   await loadAndRender(true);
   // modo semplice: nessuna finestra che si apre da sola (benvenuto, installazione, novità, biscotto, feste, inviti, risposte)
@@ -7068,7 +7086,7 @@ async function startOnline() {
 /* ---------------- schermata di accesso: entra / crea account / password dimenticata / nuova password ---------------- */
 let loginMode = "login";
 function clearLocal() {
-  ["mochi.spesaOff", "mochi.cache", "mochi.outbox", "mochi.recapSeen", "mochi.askedPush", "mochi.liste", "mochi.umoriCache", "mochi.turniCache", "mochi.speseCache", "mochi.salvadanaioCache", "mochi.focus.sessione", "mochi.benvenuto", "mochi.nome", "mochi.accesso.ts"].forEach((k) => localStorage.removeItem(k));
+  ["mochi.spesaOff", "mochi.cache", "mochi.outbox", "mochi.animaliCache", "mochi.proprietario", "mochi.recapSeen", "mochi.askedPush", "mochi.liste", "mochi.umoriCache", "mochi.turniCache", "mochi.speseCache", "mochi.salvadanaioCache", "mochi.focus.sessione", "mochi.benvenuto", "mochi.nome", "mochi.accesso.ts"].forEach((k) => localStorage.removeItem(k));
   // la cache dei giorni si cancella; la coda "da inviare" è per utente e resta finché non è vuota (riparte al suo prossimo accesso)
   Object.keys(localStorage).filter((k) => k.startsWith("mochi.giorniCache.") || k.startsWith("mochi.petCache.") || k.startsWith("mochi.petFesta.") || (k.startsWith("mochi.petDaInviare.") && !(LS.get(k, []) || []).length) || (k.startsWith("mochi.giorniDaInviare.") && !(LS.get(k, []) || []).length)).forEach((k) => localStorage.removeItem(k));
   // gli sblocchi della casetta sono di chi esce: chi entra dopo su questo dispositivo non li eredita (i suoi tornano dall'account)
